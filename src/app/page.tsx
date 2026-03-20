@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useCallback } from "react";
-import { Search, Film, ChevronRight, Volume2, Headphones, HelpCircle, FileText } from "lucide-react";
+import { useState, useCallback, useEffect } from "react";
+import { Search, Film, Volume2, Headphones, HelpCircle, FileText, Sparkles, Bot } from "lucide-react";
 import { Logo, LogoText } from "@/components/logo";
 import { VideoUpload } from "@/components/video-upload";
 import { WaveformViewer } from "@/components/waveform-viewer";
 import { SearchResults } from "@/components/search-results";
 import { analyzeAudioFromVideo, AudioSegment, AnalysisResult } from "@/lib/audio-analyzer";
 import { SoundResult, SOUND_CATEGORIES, SOURCE_LABELS, SourceSite } from "@/lib/search/types";
+import { getPopularSounds } from "@/lib/search/popular";
 
 type Tab = "search" | "video";
 
@@ -21,6 +22,17 @@ const CATEGORY_ICONS: Record<string, string> = {
   music: "🎵", bell: "🔔", magic: "✨", horror: "👻",
 };
 
+const AI_EXAMPLE_QUERIES = [
+  "ポンって感じの決定音",
+  "ドカーンみたいな爆発",
+  "ザーザー降る雨の音",
+  "キラキラした魔法っぽい音",
+  "コンコンとノックする音",
+  "ワンワン犬が吠える音",
+  "シャキーンって光る演出",
+  "静かな森の環境音",
+];
+
 export default function Home() {
   const [activeTab, setActiveTab] = useState<Tab>("search");
   const [query, setQuery] = useState("");
@@ -30,24 +42,46 @@ export default function Home() {
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [selectedSegment, setSelectedSegment] = useState<AudioSegment | null>(null);
+  const [aiMode, setAiMode] = useState(false);
+  const [aiInterpretation, setAiInterpretation] = useState<string | null>(null);
+  const [aiKeywords, setAiKeywords] = useState<string[]>([]);
+  const [popularSounds, setPopularSounds] = useState<SoundResult[]>([]);
+  const [hasSearched, setHasSearched] = useState(false);
 
-  const handleSearch = useCallback(async (searchQuery: string) => {
+  // Load popular sounds on mount
+  useEffect(() => {
+    setPopularSounds(getPopularSounds());
+  }, []);
+
+  const handleSearch = useCallback(async (searchQuery: string, forceAi?: boolean) => {
     if (!searchQuery.trim()) {
       setResults([]);
+      setAiInterpretation(null);
+      setAiKeywords([]);
+      setHasSearched(false);
       return;
     }
     setIsSearching(true);
     setResults([]);
+    setAiInterpretation(null);
+    setAiKeywords([]);
+    setHasSearched(true);
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(searchQuery)}&limit=15`);
+      const useAi = forceAi ?? aiMode;
+      const aiParam = useAi ? "&ai=1" : "";
+      const res = await fetch(`/api/search?q=${encodeURIComponent(searchQuery)}&limit=15${aiParam}`);
       const data = await res.json();
       setResults(data.results || []);
+      if (data.ai) {
+        setAiInterpretation(data.ai.interpretation);
+        setAiKeywords(data.ai.keywords || []);
+      }
     } catch (e) {
       console.error("Search failed:", e);
     } finally {
       setIsSearching(false);
     }
-  }, []);
+  }, [aiMode]);
 
   const handleVideoFile = useCallback(async (file: File) => {
     setVideoFile(file);
@@ -55,6 +89,7 @@ export default function Home() {
     setAnalysis(null);
     setResults([]);
     setSelectedSegment(null);
+    setHasSearched(false);
     try {
       const result = await analyzeAudioFromVideo(file);
       setAnalysis(result);
@@ -93,16 +128,24 @@ export default function Home() {
     }
   }, [handleSearch]);
 
+  const handleAiExampleClick = useCallback((example: string) => {
+    setQuery(example);
+    setAiMode(true);
+    handleSearch(example, true);
+  }, [handleSearch]);
+
+  const showHome = activeTab === "search" && !hasSearched && !isSearching;
+
   return (
     <div className="flex min-h-screen flex-col bg-white">
       {/* ===== HEADER ===== */}
       <header className="sticky top-0 z-30 border-b border-[#e8e8e8] bg-white">
         {/* Top bar */}
         <div className="mx-auto flex h-14 max-w-[1280px] items-center gap-4 px-4 md:h-16 md:px-6">
-          <div className="flex items-center gap-2">
+          <button onClick={() => { setResults([]); setHasSearched(false); setQuery(""); setAiInterpretation(null); }} className="flex items-center gap-2">
             <Logo size={28} />
             <LogoText />
-          </div>
+          </button>
 
           {/* Search bar - desktop */}
           <form
@@ -110,21 +153,42 @@ export default function Home() {
             className="relative mx-4 hidden flex-1 md:block"
             style={{ maxWidth: 560 }}
           >
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#b0b0b0]" />
+            {aiMode ? (
+              <Sparkles className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#FF0211]" />
+            ) : (
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#b0b0b0]" />
+            )}
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="効果音を探す"
-              className="h-9 w-full rounded border border-[#e8e8e8] bg-[#f7f7f7] pl-9 pr-16 text-sm text-[#333] outline-none placeholder:text-[#b0b0b0] focus:border-[#FF0211]"
+              placeholder={aiMode ? "擬音やイメージで探す（例：ポンって感じの音）" : "効果音を探す"}
+              className={`h-9 w-full rounded border pl-9 pr-28 text-sm text-[#333] outline-none placeholder:text-[#b0b0b0] ${
+                aiMode
+                  ? "border-[#FF0211] bg-[#FFF8F8] focus:border-[#FF0211]"
+                  : "border-[#e8e8e8] bg-[#f7f7f7] focus:border-[#FF0211]"
+              }`}
             />
-            <button
-              type="submit"
-              disabled={isSearching}
-              className="absolute right-0 top-0 h-9 rounded-r bg-[#FF0211] px-4 text-xs font-bold text-white transition-colors hover:bg-[#E5000F] disabled:opacity-30"
-            >
-              検索
-            </button>
+            <div className="absolute right-0 top-0 flex h-9">
+              <button
+                type="button"
+                onClick={() => setAiMode(!aiMode)}
+                className={`flex items-center gap-1 px-2 text-[10px] font-bold transition-colors ${
+                  aiMode ? "text-[#FF0211]" : "text-[#b0b0b0] hover:text-[#FF0211]"
+                }`}
+                title="AI検索モード"
+              >
+                <Bot className="h-3.5 w-3.5" />
+                AI
+              </button>
+              <button
+                type="submit"
+                disabled={isSearching}
+                className="h-9 rounded-r bg-[#FF0211] px-4 text-xs font-bold text-white transition-colors hover:bg-[#E5000F] disabled:opacity-30"
+              >
+                検索
+              </button>
+            </div>
           </form>
 
           {/* Source badges */}
@@ -143,21 +207,41 @@ export default function Home() {
           className="px-4 pb-3 md:hidden"
         >
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#b0b0b0]" />
+            {aiMode ? (
+              <Sparkles className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#FF0211]" />
+            ) : (
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#b0b0b0]" />
+            )}
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="効果音を探す"
-              className="h-9 w-full rounded border border-[#e8e8e8] bg-[#f7f7f7] pl-9 pr-16 text-sm text-[#333] outline-none placeholder:text-[#b0b0b0] focus:border-[#FF0211]"
+              placeholder={aiMode ? "擬音やイメージで探す" : "効果音を探す"}
+              className={`h-9 w-full rounded border pl-9 pr-28 text-sm text-[#333] outline-none placeholder:text-[#b0b0b0] ${
+                aiMode
+                  ? "border-[#FF0211] bg-[#FFF8F8]"
+                  : "border-[#e8e8e8] bg-[#f7f7f7] focus:border-[#FF0211]"
+              }`}
             />
-            <button
-              type="submit"
-              disabled={isSearching}
-              className="absolute right-0 top-0 h-9 rounded-r bg-[#FF0211] px-4 text-xs font-bold text-white transition-colors hover:bg-[#E5000F] disabled:opacity-30"
-            >
-              検索
-            </button>
+            <div className="absolute right-0 top-0 flex h-9">
+              <button
+                type="button"
+                onClick={() => setAiMode(!aiMode)}
+                className={`flex items-center gap-1 px-2 text-[10px] font-bold transition-colors ${
+                  aiMode ? "text-[#FF0211]" : "text-[#b0b0b0] hover:text-[#FF0211]"
+                }`}
+              >
+                <Bot className="h-3.5 w-3.5" />
+                AI
+              </button>
+              <button
+                type="submit"
+                disabled={isSearching}
+                className="h-9 rounded-r bg-[#FF0211] px-4 text-xs font-bold text-white transition-colors hover:bg-[#E5000F] disabled:opacity-30"
+              >
+                検索
+              </button>
+            </div>
           </div>
         </form>
 
@@ -194,14 +278,34 @@ export default function Home() {
       <main className="flex-1 bg-[#f7f7f7]">
         <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-6">
 
-          {/* Search tab */}
-          {activeTab === "search" && results.length === 0 && !isSearching && (
+          {/* Home state - search tab with no search */}
+          {showHome && (
             <>
+              {/* AI Search Promo */}
+              <section className="mb-6 rounded-xl bg-gradient-to-r from-[#FF0211] to-[#FF4D5A] p-5 text-white shadow-md">
+                <div className="mb-3 flex items-center gap-2">
+                  <Sparkles className="h-5 w-5" />
+                  <h2 className="text-base font-bold">AI検索 — 擬音・イメージで探せる</h2>
+                </div>
+                <p className="mb-4 text-xs opacity-90">
+                  「ポンって感じの音」「ドカーンみたいな爆発」など、擬音語や感覚的な表現で効果音を検索できます。
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {AI_EXAMPLE_QUERIES.slice(0, 4).map((example) => (
+                    <button
+                      key={example}
+                      onClick={() => handleAiExampleClick(example)}
+                      className="rounded-full bg-white/20 px-3 py-1.5 text-[11px] font-medium backdrop-blur-sm transition-colors hover:bg-white/30"
+                    >
+                      {example}
+                    </button>
+                  ))}
+                </div>
+              </section>
+
               {/* Category horizontal scroll */}
               <section className="mb-6">
-                <div className="mb-3 flex items-center justify-between">
-                  <h2 className="text-base font-bold text-[#333]">カテゴリから探す</h2>
-                </div>
+                <h2 className="mb-3 text-base font-bold text-[#333]">カテゴリから探す</h2>
                 <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide">
                   {SOUND_CATEGORIES.map((cat) => (
                     <button
@@ -219,7 +323,13 @@ export default function Home() {
                 </div>
               </section>
 
-              {/* Info cards */}
+              {/* Popular sounds */}
+              <section className="mb-6">
+                <h2 className="mb-3 text-base font-bold text-[#333]">人気の効果音</h2>
+                <SearchResults results={popularSounds} isLoading={false} />
+              </section>
+
+              {/* Source info cards */}
               <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {(Object.entries(SOURCE_LABELS) as [SourceSite, string][]).map(([key, label]) => (
                   <div key={key} className="rounded-lg bg-white p-4 shadow-sm ring-1 ring-[#e8e8e8]">
@@ -268,9 +378,29 @@ export default function Home() {
             </div>
           )}
 
-          {/* Results */}
-          {(results.length > 0 || isSearching) && (
-            <div className="mt-6">
+          {/* Search Results */}
+          {activeTab === "search" && hasSearched && (
+            <div className="mt-2">
+              {/* AI interpretation banner */}
+              {aiInterpretation && (
+                <div className="mb-4 flex items-start gap-2 rounded-lg border border-[#FFD6D8] bg-[#FFF8F8] p-3">
+                  <Bot className="mt-0.5 h-4 w-4 shrink-0 text-[#FF0211]" />
+                  <div>
+                    <p className="text-xs font-bold text-[#333]">AI検索</p>
+                    <p className="text-[11px] text-[#757575]">{aiInterpretation}</p>
+                    {aiKeywords.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {aiKeywords.map((kw) => (
+                          <span key={kw} className="rounded bg-[#FF0211]/10 px-1.5 py-0.5 text-[10px] font-medium text-[#FF0211]">
+                            {kw}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {results.length > 0 && (
                 <h2 className="mb-3 text-base font-bold text-[#333]">
                   「{query}」の検索結果 <span className="font-normal text-[#757575]">{results.length}件</span>
@@ -285,9 +415,7 @@ export default function Home() {
       {/* ===== FOOTER ===== */}
       <footer className="border-t border-[#e8e8e8] bg-white">
         <div className="mx-auto max-w-[1280px] px-4 py-8 md:px-6">
-          {/* Footer top */}
           <div className="grid gap-8 md:grid-cols-4">
-            {/* Brand */}
             <div>
               <div className="mb-3 flex items-center gap-2">
                 <Logo size={24} />
@@ -297,8 +425,6 @@ export default function Home() {
                 複数の効果音サイトを横断検索。動画から効果音を自動特定して、ぴったりの素材を見つけよう。
               </p>
             </div>
-
-            {/* Links - 対応サイト */}
             <div>
               <h3 className="mb-3 flex items-center gap-1.5 text-xs font-bold text-[#333]">
                 <Headphones className="h-3.5 w-3.5" />
@@ -311,8 +437,6 @@ export default function Home() {
                 <li><a href="https://maou.audio" target="_blank" rel="noopener noreferrer" className="text-xs text-[#757575] transition-colors hover:text-[#FF0211]">魔王魂</a></li>
               </ul>
             </div>
-
-            {/* Links - 使い方 */}
             <div>
               <h3 className="mb-3 flex items-center gap-1.5 text-xs font-bold text-[#333]">
                 <HelpCircle className="h-3.5 w-3.5" />
@@ -320,13 +444,11 @@ export default function Home() {
               </h3>
               <ul className="space-y-2">
                 <li><span className="text-xs text-[#757575]">テキストで効果音を検索</span></li>
-                <li><span className="text-xs text-[#757575]">カテゴリから探す</span></li>
+                <li><span className="text-xs text-[#757575]">AI検索で擬音・イメージから探す</span></li>
                 <li><span className="text-xs text-[#757575]">動画をアップロードして解析</span></li>
                 <li><span className="text-xs text-[#757575]">検出された音を元に検索</span></li>
               </ul>
             </div>
-
-            {/* Links - その他 */}
             <div>
               <h3 className="mb-3 flex items-center gap-1.5 text-xs font-bold text-[#333]">
                 <FileText className="h-3.5 w-3.5" />
@@ -338,8 +460,6 @@ export default function Home() {
               </ul>
             </div>
           </div>
-
-          {/* Footer bottom */}
           <div className="mt-8 border-t border-[#e8e8e8] pt-4">
             <p className="text-center text-[11px] text-[#b0b0b0]">
               &copy; 2025 効果音ドットコム — Freesound / 効果音ラボ / OtoLogic / 魔王魂 を横断検索
