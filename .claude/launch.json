@@ -5,7 +5,9 @@
       "name": "sfx-finder",
       "runtimeExecutable": "npx",
       "runtimeArgs": ["next", "dev", "-p", "3456"],
-      "port": 3456
+      "port": 3456,
+      "cwd": "/Users/tana/sfx-finder",
+      "autoPort": false
     }
   ]
 }
