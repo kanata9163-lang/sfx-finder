@@ -188,7 +188,7 @@ export async function searchOtologic(
         title: sound.name,
         description: `OtoLogic「${catName}」カテゴリ`,
         source: "otologic",
-        sourceUrl: `https://otologic.jp/free/se/${cat.tag}.html`,
+        sourceUrl: `https://otologic.jp/free/se/${sound.id}.html`,
         tags: [catName, ...sound.name.split(/[（）\s]+/).filter(Boolean)],
         license: "フリー（クレジット表記推奨）",
       };

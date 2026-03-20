@@ -289,136 +289,291 @@ function classifySound(features: AudioFeatures, duration: number): Classificatio
     lowBandEnergy, midBandEnergy, highBandEnergy,
   } = features;
 
-  // Score each category and pick the best
   const scores: { cat: Classification; score: number }[] = [];
 
-  // --- IMPACT / EXPLOSION ---
-  // Fast attack, high energy, quick decay, broadband
+  // Helper: normalize score
+  const s = (category: string, categoryJa: string, score: number) =>
+    scores.push({ cat: { category, categoryJa, confidence: 0 }, score });
+
+  // ======= IMPACT SOUNDS =======
+  // Explosion: very high energy, low freq dominant, fast attack, fast decay
   {
-    let s = 0;
-    if (energy > 0.2) s += 2;
-    if (peakAmplitude > 0.5) s += 1;
-    if (attackTime < 0.05) s += 2;
-    if (energyDecayRate < 0.5) s += 2; // Decays fast
-    if (spectralSpread > 2000) s += 1; // Broadband
-    if (duration < 2.0) s += 1;
-    if (lowBandEnergy > 0.3) s += 1;
-    scores.push({ cat: { category: "impact", categoryJa: "衝撃・爆発", confidence: 0 }, score: s });
+    let sc = 0;
+    if (energy > 0.25) sc += 3;
+    if (peakAmplitude > 0.6) sc += 2;
+    if (attackTime < 0.03) sc += 2;
+    if (energyDecayRate < 0.4) sc += 2;
+    if (lowBandEnergy > 0.4) sc += 2;
+    if (spectralSpread > 2500) sc += 1;
+    if (duration > 0.3 && duration < 3.0) sc += 1;
+    s("impact", "爆発・衝撃", sc);
   }
 
-  // --- FOOTSTEP ---
-  // Short, low-mid frequency, moderate energy, rhythmic potential
+  // Punch/Hit: moderate-high energy, fast attack, very short, mid-low freq
   {
-    let s = 0;
-    if (duration < 0.5) s += 2;
-    if (dominantFrequency < 500) s += 2;
-    if (energy > 0.03 && energy < 0.3) s += 2;
-    if (attackTime < 0.02) s += 1;
-    if (energyDecayRate < 0.4) s += 1;
-    if (lowBandEnergy > 0.4) s += 1;
-    if (highBandEnergy < 0.2) s += 1;
-    scores.push({ cat: { category: "footstep", categoryJa: "足音", confidence: 0 }, score: s });
+    let sc = 0;
+    if (energy > 0.1 && energy < 0.5) sc += 2;
+    if (attackTime < 0.02) sc += 2;
+    if (duration < 0.3) sc += 3;
+    if (energyDecayRate < 0.3) sc += 2;
+    if (lowBandEnergy > 0.3 && midBandEnergy > 0.2) sc += 2;
+    if (dominantFrequency < 800) sc += 1;
+    s("punch", "打撃・パンチ", sc);
   }
 
-  // --- DOOR ---
-  // Low-mid frequency, moderate-to-short duration, distinct attack
+  // Glass/Break: high energy, very high ZCR, high freq content, fast attack
   {
-    let s = 0;
-    if (duration > 0.1 && duration < 3.0) s += 1;
-    if (dominantFrequency < 800) s += 1;
-    if (energy > 0.05 && energy < 0.5) s += 1;
-    if (attackTime < 0.03) s += 1;
-    if (lowBandEnergy > 0.35) s += 1;
-    if (spectralCentroid < 2000) s += 1;
-    scores.push({ cat: { category: "door", categoryJa: "ドア", confidence: 0 }, score: s });
+    let sc = 0;
+    if (energy > 0.1) sc += 1;
+    if (zeroCrossingRate > 0.2) sc += 3;
+    if (highBandEnergy > 0.3) sc += 3;
+    if (attackTime < 0.02) sc += 2;
+    if (spectralCentroid > 4000) sc += 2;
+    if (duration < 1.5) sc += 1;
+    s("glass", "ガラス・破壊", sc);
   }
 
-  // --- UI / CLICK ---
-  // Very short, high frequency, clean tone, fast attack
+  // ======= SHORT SOUNDS =======
+  // UI Click: extremely short, clean high freq, low energy
   {
-    let s = 0;
-    if (duration < 0.3) s += 2;
-    if (spectralCentroid > 3000) s += 2;
-    if (highBandEnergy > 0.3) s += 2;
-    if (attackTime < 0.01) s += 1;
-    if (energy < 0.3) s += 1;
-    if (zeroCrossingRate > 0.1) s += 1;
-    scores.push({ cat: { category: "ui", categoryJa: "UI・クリック音", confidence: 0 }, score: s });
+    let sc = 0;
+    if (duration < 0.15) sc += 4;
+    else if (duration < 0.3) sc += 2;
+    if (spectralCentroid > 4000) sc += 3;
+    if (highBandEnergy > 0.35) sc += 2;
+    if (energy < 0.2) sc += 2;
+    if (attackTime < 0.005) sc += 1;
+    s("ui_click", "クリック・タップ", sc);
   }
 
-  // --- WATER ---
-  // Mid-band, moderate ZCR, sustained
+  // Decision/Confirm: short, mid-high freq, tonal, moderate energy
   {
-    let s = 0;
-    if (zeroCrossingRate > 0.05 && zeroCrossingRate < 0.25) s += 1;
-    if (spectralCentroid > 1000 && spectralCentroid < 5000) s += 1;
-    if (duration > 0.3) s += 1;
-    if (energyDecayRate > 0.5) s += 1; // Sustained
-    if (midBandEnergy > 0.3) s += 1;
-    if (spectralSpread > 1500) s += 1;
-    scores.push({ cat: { category: "water", categoryJa: "水", confidence: 0 }, score: s });
+    let sc = 0;
+    if (duration > 0.1 && duration < 0.8) sc += 2;
+    if (spectralCentroid > 1500 && spectralCentroid < 5000) sc += 2;
+    if (midBandEnergy > 0.3) sc += 2;
+    if (highBandEnergy > 0.15 && highBandEnergy < 0.4) sc += 1;
+    if (spectralSpread < 2000) sc += 2; // Tonal
+    if (energy > 0.05 && energy < 0.3) sc += 1;
+    if (energyDecayRate > 0.2 && energyDecayRate < 0.7) sc += 1;
+    s("decision", "決定・通知音", sc);
   }
 
-  // --- AMBIENT ---
-  // Long duration, low energy, sustained, broadband noise-like
+  // Cancel/Error: short, descending tone feel, mid freq
   {
-    let s = 0;
-    if (duration > 1.0) s += 2;
-    if (energy < 0.1) s += 2;
-    if (energyDecayRate > 0.7) s += 2; // Very sustained
-    if (zeroCrossingRate > 0.15) s += 1;
-    if (spectralSpread > 2000) s += 1;
-    scores.push({ cat: { category: "ambient", categoryJa: "環境音", confidence: 0 }, score: s });
+    let sc = 0;
+    if (duration > 0.1 && duration < 0.6) sc += 2;
+    if (spectralCentroid > 800 && spectralCentroid < 3000) sc += 2;
+    if (midBandEnergy > 0.4) sc += 2;
+    if (spectralSpread < 1500) sc += 1;
+    if (energy > 0.03 && energy < 0.2) sc += 1;
+    s("cancel", "キャンセル・エラー", sc);
   }
 
-  // --- VOICE ---
-  // Mid-frequency dominant (200-3000Hz), moderate energy, sustained
+  // Jingle/Fanfare: medium duration, tonal, moderate energy, sustained
   {
-    let s = 0;
-    if (dominantFrequency > 100 && dominantFrequency < 3500) s += 1;
-    if (midBandEnergy > 0.4) s += 2;
-    if (duration > 0.2) s += 1;
-    if (energy > 0.05) s += 1;
-    if (spectralCentroid > 500 && spectralCentroid < 4000) s += 1;
-    if (energyDecayRate > 0.4) s += 1;
-    scores.push({ cat: { category: "voice", categoryJa: "声・ボイス", confidence: 0 }, score: s });
+    let sc = 0;
+    if (duration > 0.5 && duration < 3.0) sc += 2;
+    if (spectralSpread < 1500) sc += 2; // Tonal/harmonic
+    if (midBandEnergy > 0.3) sc += 1;
+    if (energyDecayRate > 0.4) sc += 2;
+    if (spectralCentroid > 500 && spectralCentroid < 3000) sc += 1;
+    if (energy > 0.05) sc += 1;
+    s("jingle", "ジングル・ファンファーレ", sc);
   }
 
-  // --- MECHANICAL ---
-  // High ZCR, repetitive, mid-high frequency
+  // ======= FOOTSTEPS =======
+  // Footstep: very short, low-mid freq, moderate energy, fast decay
   {
-    let s = 0;
-    if (zeroCrossingRate > 0.2) s += 2;
-    if (duration > 0.5) s += 1;
-    if (spectralCentroid > 2000) s += 1;
-    if (highBandEnergy > 0.2) s += 1;
-    if (energyDecayRate > 0.6) s += 1; // Sustained
-    scores.push({ cat: { category: "mechanical", categoryJa: "機械", confidence: 0 }, score: s });
+    let sc = 0;
+    if (duration < 0.25) sc += 3;
+    if (dominantFrequency < 500) sc += 2;
+    if (lowBandEnergy > 0.35) sc += 2;
+    if (energy > 0.02 && energy < 0.25) sc += 2;
+    if (attackTime < 0.015) sc += 2;
+    if (energyDecayRate < 0.35) sc += 1;
+    if (highBandEnergy < 0.15) sc += 1;
+    s("footstep", "足音", sc);
   }
 
-  // --- NATURE ---
-  // Low frequency, sustained, gentle
+  // ======= DOOR =======
+  // Door: low-mid freq, moderate duration, distinct attack, resonant
   {
-    let s = 0;
-    if (dominantFrequency < 1000) s += 1;
-    if (energy < 0.15) s += 1;
-    if (duration > 0.5) s += 1;
-    if (energyDecayRate > 0.6) s += 1;
-    if (lowBandEnergy > 0.3) s += 1;
-    if (spectralRolloff < 5000) s += 1;
-    scores.push({ cat: { category: "nature", categoryJa: "自然", confidence: 0 }, score: s });
+    let sc = 0;
+    if (duration > 0.15 && duration < 2.0) sc += 2;
+    if (dominantFrequency > 80 && dominantFrequency < 600) sc += 2;
+    if (lowBandEnergy > 0.4) sc += 2;
+    if (attackTime < 0.025) sc += 1;
+    if (energy > 0.05 && energy < 0.4) sc += 1;
+    if (spectralCentroid < 1500) sc += 1;
+    if (energyDecayRate > 0.2 && energyDecayRate < 0.6) sc += 1;
+    s("door", "ドア・扉", sc);
   }
 
-  // --- MUSIC ---
-  // Harmonic, mid-frequency, moderate energy, sustained
+  // ======= WATER =======
+  // Water Splash: mid freq, moderate ZCR, short-medium
   {
-    let s = 0;
-    if (dominantFrequency > 80 && dominantFrequency < 4000) s += 1;
-    if (spectralCentroid > 300 && spectralCentroid < 3000) s += 1;
-    if (energyDecayRate > 0.3) s += 1;
-    if (midBandEnergy > 0.3) s += 1;
-    if (spectralSpread < 2000) s += 1; // More tonal = less spread
-    scores.push({ cat: { category: "music", categoryJa: "楽器・音楽", confidence: 0 }, score: s });
+    let sc = 0;
+    if (zeroCrossingRate > 0.08 && zeroCrossingRate < 0.25) sc += 2;
+    if (spectralCentroid > 1500 && spectralCentroid < 5000) sc += 2;
+    if (spectralSpread > 2000) sc += 2; // Broadband noise-like
+    if (midBandEnergy > 0.3) sc += 1;
+    if (duration > 0.1 && duration < 2.0) sc += 1;
+    if (highBandEnergy > 0.15) sc += 1;
+    s("water_splash", "水しぶき・水音", sc);
+  }
+
+  // Rain: long duration, sustained, broadband noise, low energy
+  {
+    let sc = 0;
+    if (duration > 2.0) sc += 3;
+    if (energy < 0.08) sc += 2;
+    if (energyDecayRate > 0.8) sc += 3; // Very sustained
+    if (zeroCrossingRate > 0.1) sc += 1;
+    if (spectralSpread > 2000) sc += 1;
+    if (midBandEnergy > 0.25) sc += 1;
+    s("rain", "雨", sc);
+  }
+
+  // ======= NATURE =======
+  // Wind: very sustained, broadband low-mid, low energy
+  {
+    let sc = 0;
+    if (duration > 1.5) sc += 2;
+    if (energy < 0.08) sc += 2;
+    if (energyDecayRate > 0.75) sc += 2;
+    if (lowBandEnergy > 0.3) sc += 2;
+    if (spectralCentroid < 2000) sc += 1;
+    if (zeroCrossingRate > 0.05 && zeroCrossingRate < 0.15) sc += 1;
+    s("wind", "風", sc);
+  }
+
+  // Thunder: high energy burst, very low freq, fast attack then rumble
+  {
+    let sc = 0;
+    if (energy > 0.15) sc += 2;
+    if (lowBandEnergy > 0.5) sc += 3;
+    if (dominantFrequency < 200) sc += 2;
+    if (attackTime < 0.05) sc += 1;
+    if (duration > 0.5) sc += 1;
+    if (energyDecayRate > 0.3 && energyDecayRate < 0.7) sc += 1; // Rumbles out
+    s("thunder", "雷", sc);
+  }
+
+  // Bird/Animal: mid-high freq, tonal, short bursts
+  {
+    let sc = 0;
+    if (dominantFrequency > 1000 && dominantFrequency < 8000) sc += 2;
+    if (spectralSpread < 2000) sc += 1; // Somewhat tonal
+    if (midBandEnergy > 0.3 || highBandEnergy > 0.25) sc += 2;
+    if (duration > 0.1 && duration < 3.0) sc += 1;
+    if (energy > 0.03 && energy < 0.3) sc += 1;
+    if (spectralCentroid > 2000) sc += 1;
+    s("animal", "動物・鳥", sc);
+  }
+
+  // ======= AMBIENT =======
+  // Ambient/Environment: very long, very low energy, very sustained
+  {
+    let sc = 0;
+    if (duration > 3.0) sc += 4;
+    else if (duration > 1.5) sc += 2;
+    if (energy < 0.06) sc += 3;
+    if (energyDecayRate > 0.85) sc += 3; // Almost constant
+    if (zeroCrossingRate > 0.1) sc += 1;
+    if (spectralSpread > 1500) sc += 1;
+    s("ambient", "環境音", sc);
+  }
+
+  // ======= VOICE =======
+  // Voice/Vocal: mid freq dominant, formant-like spectrum, moderate duration
+  {
+    let sc = 0;
+    if (dominantFrequency > 100 && dominantFrequency < 3000) sc += 1;
+    if (midBandEnergy > 0.45) sc += 3;
+    if (spectralCentroid > 500 && spectralCentroid < 3500) sc += 2;
+    if (duration > 0.3 && duration < 5.0) sc += 1;
+    if (energy > 0.05) sc += 1;
+    if (energyDecayRate > 0.4 && energyDecayRate < 0.8) sc += 1;
+    if (zeroCrossingRate > 0.05 && zeroCrossingRate < 0.15) sc += 1;
+    s("voice", "声・ボイス", sc);
+  }
+
+  // ======= MECHANICAL =======
+  // Engine/Motor: sustained, low-mid freq, moderate energy, high ZCR
+  {
+    let sc = 0;
+    if (duration > 1.0) sc += 2;
+    if (energyDecayRate > 0.7) sc += 2;
+    if (zeroCrossingRate > 0.15) sc += 2;
+    if (lowBandEnergy > 0.3) sc += 1;
+    if (energy > 0.05 && energy < 0.3) sc += 1;
+    if (spectralCentroid > 500 && spectralCentroid < 3000) sc += 1;
+    s("engine", "エンジン・モーター", sc);
+  }
+
+  // Typing/Keyboard: very short bursts, high freq, low energy
+  {
+    let sc = 0;
+    if (duration < 0.15) sc += 3;
+    if (highBandEnergy > 0.2) sc += 2;
+    if (energy < 0.15) sc += 2;
+    if (attackTime < 0.005) sc += 2;
+    if (spectralCentroid > 3000) sc += 1;
+    if (zeroCrossingRate > 0.15) sc += 1;
+    s("typing", "タイピング・キー", sc);
+  }
+
+  // ======= MUSIC =======
+  // Musical tone: tonal (narrow spread), mid freq, sustained
+  {
+    let sc = 0;
+    if (spectralSpread < 1200) sc += 3; // Very tonal
+    if (dominantFrequency > 80 && dominantFrequency < 4000) sc += 1;
+    if (spectralCentroid > 200 && spectralCentroid < 3000) sc += 1;
+    if (energyDecayRate > 0.3) sc += 1;
+    if (midBandEnergy > 0.3) sc += 1;
+    if (duration > 0.2) sc += 1;
+    s("music", "楽器・音楽", sc);
+  }
+
+  // Bell/Chime: high freq tonal, fast attack, long decay
+  {
+    let sc = 0;
+    if (spectralCentroid > 2000) sc += 2;
+    if (spectralSpread < 1500) sc += 2; // Tonal
+    if (attackTime < 0.01) sc += 2;
+    if (energyDecayRate > 0.3 && energyDecayRate < 0.7) sc += 2; // Rings out
+    if (highBandEnergy > 0.2) sc += 1;
+    if (duration > 0.3 && duration < 3.0) sc += 1;
+    s("bell", "ベル・チャイム", sc);
+  }
+
+  // ======= MAGIC/FANTASY =======
+  // Magic/Sparkle: sweeping spectrum, moderate duration, mid-high energy
+  {
+    let sc = 0;
+    if (spectralSpread > 2000) sc += 2;
+    if (spectralCentroid > 2000 && spectralCentroid < 6000) sc += 2;
+    if (duration > 0.3 && duration < 2.0) sc += 1;
+    if (highBandEnergy > 0.2) sc += 1;
+    if (energy > 0.05 && energy < 0.3) sc += 1;
+    if (energyDecayRate > 0.3 && energyDecayRate < 0.7) sc += 1;
+    s("magic", "魔法・キラキラ", sc);
+  }
+
+  // ======= HORROR =======
+  // Horror/Eerie: low freq, sustained, low energy, narrow spectrum
+  {
+    let sc = 0;
+    if (dominantFrequency < 500) sc += 2;
+    if (lowBandEnergy > 0.4) sc += 2;
+    if (energy < 0.1) sc += 1;
+    if (duration > 1.0) sc += 2;
+    if (energyDecayRate > 0.6) sc += 1;
+    if (spectralCentroid < 1000) sc += 1;
+    if (spectralSpread < 1000) sc += 1;
+    s("horror", "ホラー・不穏", sc);
   }
 
   // Find the best score
@@ -427,11 +582,11 @@ function classifySound(features: AudioFeatures, duration: number): Classificatio
   const secondBest = scores[1];
 
   // Confidence based on margin between best and second-best
-  const maxPossible = 10;
+  const maxPossible = 13;
   const margin = best.score - (secondBest?.score || 0);
   const baseConfidence = best.score / maxPossible;
-  const marginBonus = margin / maxPossible * 0.3;
-  const confidence = Math.min(0.95, Math.max(0.2, baseConfidence + marginBonus));
+  const marginBonus = margin / maxPossible * 0.4;
+  const confidence = Math.min(0.95, Math.max(0.15, baseConfidence + marginBonus));
 
   return {
     category: best.cat.category,

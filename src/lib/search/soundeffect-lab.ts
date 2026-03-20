@@ -289,7 +289,7 @@ export async function searchSoundEffectLab(
         title: sound.name,
         description: `効果音ラボ「${catName}」カテゴリ`,
         source: "soundeffect-lab",
-        sourceUrl: `https://soundeffect-lab.info/${cat.path}/`,
+        sourceUrl: `https://soundeffect-lab.info/sound/${cat.path}/`,
         tags: [catName, ...sound.name.split(/[（）\s]+/).filter(Boolean)],
         license: "フリー（商用利用可）",
       };

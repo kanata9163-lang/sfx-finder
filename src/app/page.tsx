@@ -12,8 +12,13 @@ import { SoundResult, SOUND_CATEGORIES, SOURCE_LABELS, SourceSite } from "@/lib/
 type Tab = "search" | "video";
 
 const CATEGORY_ICONS: Record<string, string> = {
-  impact: "💥", footstep: "👣", door: "🚪", water: "💧", ui: "🖱️",
-  ambient: "🌫️", mechanical: "⚙️", nature: "🌿", voice: "🗣️", music: "🎵",
+  impact: "💥", punch: "👊", glass: "🪟",
+  ui_click: "🖱️", decision: "✅", cancel: "❌", jingle: "🎺",
+  footstep: "👣", door: "🚪",
+  water_splash: "💧", rain: "🌧️", wind: "🌬️", thunder: "⚡",
+  animal: "🐦", ambient: "🌫️",
+  voice: "🗣️", engine: "🏎️", typing: "⌨️",
+  music: "🎵", bell: "🔔", magic: "✨", horror: "👻",
 };
 
 export default function Home() {
@@ -27,7 +32,10 @@ export default function Home() {
   const [selectedSegment, setSelectedSegment] = useState<AudioSegment | null>(null);
 
   const handleSearch = useCallback(async (searchQuery: string) => {
-    if (!searchQuery.trim()) return;
+    if (!searchQuery.trim()) {
+      setResults([]);
+      return;
+    }
     setIsSearching(true);
     setResults([]);
     try {
@@ -112,7 +120,7 @@ export default function Home() {
             />
             <button
               type="submit"
-              disabled={isSearching || !query.trim()}
+              disabled={isSearching}
               className="absolute right-0 top-0 h-9 rounded-r bg-[#FF0211] px-4 text-xs font-bold text-white transition-colors hover:bg-[#E5000F] disabled:opacity-30"
             >
               検索
@@ -145,7 +153,7 @@ export default function Home() {
             />
             <button
               type="submit"
-              disabled={isSearching || !query.trim()}
+              disabled={isSearching}
               className="absolute right-0 top-0 h-9 rounded-r bg-[#FF0211] px-4 text-xs font-bold text-white transition-colors hover:bg-[#E5000F] disabled:opacity-30"
             >
               検索

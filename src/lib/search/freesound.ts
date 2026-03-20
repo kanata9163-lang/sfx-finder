@@ -182,7 +182,7 @@ function generateMockResults(query: string, limit: number): SoundResult[] {
     title: mock.title,
     description: `${mock.desc}. From Freesound.org community library.`,
     source: "freesound" as const,
-    sourceUrl: `https://freesound.org/search/?q=${encodeURIComponent(query)}`,
+    sourceUrl: `https://freesound.org/search/?q=${encodeURIComponent(mock.title)}`,
     tags: mock.tags,
     license: "CC BY",
   }));

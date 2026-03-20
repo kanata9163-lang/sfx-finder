@@ -228,7 +228,7 @@ export async function searchMaou(
         title: sound.name,
         description: `魔王魂 ${sound.desc}`,
         source: "maou" as const,
-        sourceUrl: `https://maou.audio/category/${cat.path}/`,
+        sourceUrl: `https://maou.audio/${cat.path}_${sound.id}/`,
         tags: [catName, ...sound.name.split(/[（）\s]+/).filter(Boolean)],
         license: "フリー（商用利用可・クレジット不要）",
       };
